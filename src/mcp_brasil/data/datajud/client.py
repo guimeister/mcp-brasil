@@ -73,14 +73,54 @@ def _tribunal_url(tribunal: str) -> str:
     return f"{DATAJUD_API_BASE}{TRIBUNAIS[sigla]}/_search"
 
 
-async def _post(url: str, body: dict[str, Any]) -> Any:
-    """POST request to DataJud Elasticsearch API."""
-    import httpx
+# Tempo máximo de espera pelo CNJ. Fica abaixo do limite do proxy do Claude,
+# para que o usuário receba uma mensagem clara em vez de "Upstream timed out".
+_DATAJUD_TIMEOUT = float(os.environ.get("DATAJUD_TIMEOUT", "20"))
 
-    async with _rate_limiter, httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.post(url, json=body, headers=_get_headers())
-        response.raise_for_status()
-        return response.json()
+
+async def _post(url: str, body: dict[str, Any]) -> Any:
+    """POST request to DataJud Elasticsearch API.
+
+    Converte sobrecarga, lentidão e erros de chave do CNJ em mensagens
+    claras (ToolError), sem deixar a chamada pendurada.
+    """
+    import httpx
+    from fastmcp.exceptions import ToolError
+
+    timeout = httpx.Timeout(_DATAJUD_TIMEOUT, connect=10.0)
+    try:
+        async with _rate_limiter, httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(url, json=body, headers=_get_headers())
+    except httpx.TimeoutException as exc:
+        raise ToolError(
+            f"O DataJud (CNJ) não respondeu em {_DATAJUD_TIMEOUT:.0f} segundos. "
+            "O servidor do CNJ provavelmente está sobrecarregado; não é falha do "
+            "MCP Brasil. Tente de novo em alguns minutos."
+        ) from exc
+    except httpx.ConnectError as exc:
+        raise ToolError(
+            "Não foi possível conectar ao DataJud (CNJ). O serviço pode estar fora do ar."
+        ) from exc
+
+    status = response.status_code
+    if status == 429:
+        raise ToolError(
+            "O DataJud (CNJ) está sobrecarregado agora (erro 429: fila de pesquisas "
+            "cheia). Não é falha do MCP Brasil. Tente de novo mais tarde."
+        )
+    if status in (401, 403):
+        raise ToolError(
+            "O DataJud recusou a chave de acesso (erro "
+            f"{status}). A chave pública do CNJ pode ter sido trocada: confira a "
+            "chave atual em https://datajud-wiki.cnj.jus.br/api-publica/acesso e "
+            "atualize DATAJUD_API_KEY."
+        )
+    if status >= 500:
+        raise ToolError(
+            f"O DataJud (CNJ) está com erro interno (HTTP {status}). Tente mais tarde."
+        )
+    response.raise_for_status()
+    return response.json()
 
 
 def _parse_hits(data: Any) -> list[dict[str, Any]]:
