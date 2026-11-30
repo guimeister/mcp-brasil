@@ -714,8 +714,8 @@ async def consultar_cnpj(cnpj: str, pagina: int = 1) -> str:
         if "403" in str(exc):
             return (
                 f"Acesso negado ao consultar CNPJ '{cnpj}'. "
-                "A chave API pode não ter permissão para o endpoint de pessoas jurídicas. "
-                "Verifique as permissões em portaldatransparencia.gov.br."
+                "O Portal responde 403 tanto a chave sem permissão quanto a endereço "
+                "inexistente: confira o endpoint antes de trocar a chave."
             )
         return f"Erro ao consultar CNPJ '{cnpj}': {exc}"
     if not vinculos:

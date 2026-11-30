@@ -97,14 +97,14 @@ def endpoints_disponiveis() -> str:
             "parametros": ["cpf", "nis", "mesAno", "pagina"],
         },
         {
-            "endpoint": "pessoas-fisicas",
+            "endpoint": "pessoa-fisica",
             "descricao": "Vínculos e benefícios por CPF",
-            "parametros": ["cpf", "pagina"],
+            "parametros": ["cpf"],
         },
         {
-            "endpoint": "pessoas-juridicas",
+            "endpoint": "pessoa-juridica",
             "descricao": "Sanções e contratos por CNPJ",
-            "parametros": ["cnpj", "pagina"],
+            "parametros": ["cnpj"],
         },
         {
             "endpoint": "contratos/id/{id}",

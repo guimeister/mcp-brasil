@@ -825,6 +825,17 @@ class TestConsultarCpf:
         result = await client.consultar_cpf("00000000000")
         assert result == []
 
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_objeto_unico_do_portal(self) -> None:
+        assert PESSOAS_FISICAS_URL.endswith("/pessoa-fisica")
+        respx.get(PESSOAS_FISICAS_URL).mock(
+            return_value=httpx.Response(200, json={"cpf": "***123***", "nome": "Ana Souza"})
+        )
+        result = await client.consultar_cpf("12345678900")
+        assert len(result) == 1
+        assert result[0].nome == "Ana Souza"
+
 
 # ---------------------------------------------------------------------------
 # consultar_cnpj
@@ -851,6 +862,30 @@ class TestConsultarCnpj:
         result = await client.consultar_cnpj("12345678000190")
         assert len(result) == 1
         assert result[0].razao_social == "Empresa Teste LTDA"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_objeto_unico_do_portal(self) -> None:
+        """O Portal devolve um objeto (não lista) em /pessoa-juridica."""
+        assert PESSOAS_JURIDICAS_URL.endswith("/pessoa-juridica")
+        respx.get(PESSOAS_JURIDICAS_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "cnpj": "12345678000190",
+                    "razaoSocial": "Empresa Teste LTDA",
+                    "possuiContratacao": True,
+                    "sancionadoCEIS": True,
+                    "sancionadoCNEP": False,
+                    "sancionadoCEPIM": False,
+                    "sancionadoCEAF": False,
+                },
+            )
+        )
+        result = await client.consultar_cnpj("12345678000190")
+        assert len(result) == 1
+        assert result[0].sancoes == "consta em CEIS"
+        assert result[0].contratos == "possui contratação federal"
 
 
 # ---------------------------------------------------------------------------
