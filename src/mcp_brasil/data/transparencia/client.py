@@ -671,20 +671,74 @@ def _parse_beneficio_social(raw: dict[str, Any]) -> BeneficioSocial:
 
 def _parse_pessoa_fisica(raw: dict[str, Any]) -> PessoaFisicaVinculos:
     """Parse physical person linkage record."""
+    tipo_vinculo = raw.get("tipoVinculo") or raw.get("tipo")
+    beneficios = raw.get("beneficios")
+    if tipo_vinculo is None and any(k in raw for k in _VINCULOS_PF):
+        achados = [nome for k, nome in _VINCULOS_PF.items() if raw.get(k)]
+        tipo_vinculo = ", ".join(achados) if achados else "nenhum vínculo marcado"
+    if beneficios is None and any(k in raw for k in _BENEFICIOS_PF):
+        recebidos = [nome for k, nome in _BENEFICIOS_PF.items() if raw.get(k)]
+        beneficios = ", ".join(recebidos) if recebidos else None
     return PessoaFisicaVinculos(
         cpf=raw.get("cpf"),
         nome=raw.get("nome"),
-        tipo_vinculo=raw.get("tipoVinculo") or raw.get("tipo"),
+        tipo_vinculo=tipo_vinculo,
         orgao=raw.get("orgao") or raw.get("nomeOrgao"),
-        beneficios=raw.get("beneficios"),
+        beneficios=beneficios,
     )
 
 
 def _como_lista(data: Any) -> Any:
     """O Portal devolve um único objeto nestes endpoints; trata como lista de um item."""
+    if data is None:
+        return []
     if isinstance(data, dict):
         return [data] if data else []
     return data
+
+
+async def _get_ou_vazio(url: str, params: dict[str, Any] | None = None) -> Any:
+    """O Portal devolve corpo vazio (HTTP 200) quando não há registro."""
+    import json
+
+    try:
+        return await _get(url, params)
+    except json.JSONDecodeError:
+        return None
+
+
+_VINCULOS_PF = {
+    "servidor": "servidor federal",
+    "servidorInativo": "servidor inativo",
+    "pensionistaOuRepresentanteLegal": "pensionista ou representante legal",
+    "instituidorPensao": "instituidor de pensão",
+    "favorecidoDespesas": "favorecido de despesas",
+    "favorecidoTransferencias": "favorecido de transferências",
+    "beneficiarioDiarias": "beneficiário de diárias",
+    "permissionario": "permissionário",
+    "contratado": "contratado",
+    "participanteLicitacao": "participante de licitação",
+    "portadorCPDC": "portador de cartão CPDC",
+    "portadorCPGF": "portador de cartão CPGF",
+    "favorecidoCPCC": "favorecido de cartão CPCC",
+    "favorecidoCPDC": "favorecido de cartão CPDC",
+    "favorecidoCPGF": "favorecido de cartão CPGF",
+    "sancionadoCEIS": "sancionado no CEIS",
+    "sancionadoCNEP": "sancionado no CNEP",
+    "sancionadoCEAF": "sancionado no CEAF",
+}
+
+_BENEFICIOS_PF = {
+    "favorecidoBolsaFamilia": "Bolsa Família",
+    "favorecidoNovoBolsaFamilia": "Novo Bolsa Família",
+    "favorecidoAuxilioBrasil": "Auxílio Brasil",
+    "auxilioEmergencial": "Auxílio Emergencial",
+    "favorecidoAuxilioReconstrucao": "Auxílio Reconstrução",
+    "favorecidoBpc": "BPC",
+    "favorecidoPeti": "PETI",
+    "favorecidoSafra": "Garantia-Safra",
+    "favorecidoSeguroDefeso": "Seguro Defeso",
+}
 
 
 _CADASTROS_SANCAO = {
@@ -913,7 +967,7 @@ async def consultar_cpf(cpf: str, pagina: int = 1) -> list[PessoaFisicaVinculos]
         pagina: Número da página.
     """
     params: dict[str, Any] = {"cpf": _clean_cpf_cnpj(cpf)}
-    data = _como_lista(await _get(PESSOAS_FISICAS_URL, params))
+    data = _como_lista(await _get_ou_vazio(PESSOAS_FISICAS_URL, params))
     return _safe_parse_list(data, _parse_pessoa_fisica, "pessoa-fisica")
 
 
@@ -925,7 +979,7 @@ async def consultar_cnpj(cnpj: str, pagina: int = 1) -> list[PessoaJuridicaVincu
         pagina: Número da página.
     """
     params: dict[str, Any] = {"cnpj": _clean_cpf_cnpj(cnpj)}
-    data = _como_lista(await _get(PESSOAS_JURIDICAS_URL, params))
+    data = _como_lista(await _get_ou_vazio(PESSOAS_JURIDICAS_URL, params))
     return _safe_parse_list(data, _parse_pessoa_juridica, "pessoa-juridica")
 
 

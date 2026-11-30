@@ -836,6 +836,34 @@ class TestConsultarCpf:
         assert len(result) == 1
         assert result[0].nome == "Ana Souza"
 
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_corpo_vazio_e_sem_registro(self) -> None:
+        """O Portal responde 200 com corpo vazio quando o CPF não tem registro."""
+        respx.get(PESSOAS_FISICAS_URL).mock(return_value=httpx.Response(200, content=b""))
+        result = await client.consultar_cpf("12345678900")
+        assert result == []
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_resume_marcadores(self) -> None:
+        respx.get(PESSOAS_FISICAS_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "cpf": "***.456.789-**",
+                    "nome": "ANA SOUZA",
+                    "servidor": True,
+                    "contratado": False,
+                    "favorecidoBpc": True,
+                    "favorecidoPeti": False,
+                },
+            )
+        )
+        result = await client.consultar_cpf("12345678900")
+        assert result[0].tipo_vinculo == "servidor federal"
+        assert result[0].beneficios == "BPC"
+
 
 # ---------------------------------------------------------------------------
 # consultar_cnpj
