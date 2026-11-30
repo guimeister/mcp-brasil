@@ -680,13 +680,43 @@ def _parse_pessoa_fisica(raw: dict[str, Any]) -> PessoaFisicaVinculos:
     )
 
 
+def _como_lista(data: Any) -> Any:
+    """O Portal devolve um único objeto nestes endpoints; trata como lista de um item."""
+    if isinstance(data, dict):
+        return [data] if data else []
+    return data
+
+
+_CADASTROS_SANCAO = {
+    "sancionadoCEIS": "CEIS",
+    "sancionadoCNEP": "CNEP",
+    "sancionadoCEPIM": "CEPIM",
+    "sancionadoCEAF": "CEAF",
+}
+
+
 def _parse_pessoa_juridica(raw: dict[str, Any]) -> PessoaJuridicaVinculos:
     """Parse juridical person linkage record."""
+    sancoes = raw.get("sancoes")
+    if sancoes is None and any(k in raw for k in _CADASTROS_SANCAO):
+        achados = [nome for k, nome in _CADASTROS_SANCAO.items() if raw.get(k)]
+        sancoes = (
+            "consta em " + ", ".join(achados)
+            if achados
+            else "não consta em CEIS, CNEP, CEPIM nem CEAF"
+        )
+    contratos = raw.get("contratos")
+    if contratos is None and "possuiContratacao" in raw:
+        contratos = (
+            "possui contratação federal"
+            if raw.get("possuiContratacao")
+            else "sem contratação federal registrada"
+        )
     return PessoaJuridicaVinculos(
         cnpj=raw.get("cnpj"),
         razao_social=raw.get("razaoSocial") or raw.get("nome"),
-        sancoes=raw.get("sancoes"),
-        contratos=raw.get("contratos"),
+        sancoes=sancoes,
+        contratos=contratos,
     )
 
 
@@ -882,9 +912,9 @@ async def consultar_cpf(cpf: str, pagina: int = 1) -> list[PessoaFisicaVinculos]
         cpf: CPF da pessoa física.
         pagina: Número da página.
     """
-    params: dict[str, Any] = {"cpf": _clean_cpf_cnpj(cpf), "pagina": pagina}
-    data = await _get(PESSOAS_FISICAS_URL, params)
-    return _safe_parse_list(data, _parse_pessoa_fisica, "pessoas-fisicas")
+    params: dict[str, Any] = {"cpf": _clean_cpf_cnpj(cpf)}
+    data = _como_lista(await _get(PESSOAS_FISICAS_URL, params))
+    return _safe_parse_list(data, _parse_pessoa_fisica, "pessoa-fisica")
 
 
 async def consultar_cnpj(cnpj: str, pagina: int = 1) -> list[PessoaJuridicaVinculos]:
@@ -894,9 +924,9 @@ async def consultar_cnpj(cnpj: str, pagina: int = 1) -> list[PessoaJuridicaVincu
         cnpj: CNPJ da pessoa jurídica.
         pagina: Número da página.
     """
-    params: dict[str, Any] = {"cnpj": _clean_cpf_cnpj(cnpj), "pagina": pagina}
-    data = await _get(PESSOAS_JURIDICAS_URL, params)
-    return _safe_parse_list(data, _parse_pessoa_juridica, "pessoas-juridicas")
+    params: dict[str, Any] = {"cnpj": _clean_cpf_cnpj(cnpj)}
+    data = _como_lista(await _get(PESSOAS_JURIDICAS_URL, params))
+    return _safe_parse_list(data, _parse_pessoa_juridica, "pessoa-juridica")
 
 
 async def detalhar_contrato(id_contrato: int) -> ContratoDetalhe | None:
